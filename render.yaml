@@ -1,0 +1,9 @@
+# Despliegue en Render (https://render.com): "New +" -> "Blueprint" y elige el repositorio con esta carpeta.
+services:
+  - type: web
+    name: guerra-de-reinos
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: node server.js
+    healthCheckPath: /health

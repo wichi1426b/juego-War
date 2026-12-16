@@ -1,0 +1,9 @@
+{
+  "name": "guerra-de-reinos",
+  "version": "1.0.0",
+  "description": "Guerra de Reinos: servidor de archivos y de salas online (WebSocket)",
+  "main": "server.js",
+  "scripts": { "start": "node server.js", "test": "node test.js && node fuzz.js" },
+  "engines": { "node": ">=18" },
+  "dependencies": { "ws": "^8.18.0" }
+}
