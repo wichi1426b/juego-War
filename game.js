@@ -123,11 +123,28 @@ function snd(k) {
     else if (k === 'lose') [392, 330, 262, 196].forEach(function (f, i) { tone(t + i * 0.22, f, 0.6, 0.08); });
   } catch (e) { }
 }
-/* música procedural: acordes suaves y arpegios; los orcos añaden tambores; con combate reciente sube la intensidad */
+/* música procedural original: un coro tararea la melodía de cada raza sobre acordes suaves y notas de arpa;
+   los orcos añaden tambores; con combate reciente sube la intensidad */
 var MUS = { timer: 0, next: 0, bar: 0, heat: 0 };
-var MPROG = { h: { root: 48, chords: [[0, 4, 7], [9, 0, 4], [5, 9, 0], [7, 11, 2]], scale: [0, 2, 4, 7, 9], beat: 0.85 },
-              o: { root: 45, chords: [[0, 3, 7], [8, 0, 3], [5, 8, 0], [7, 11, 2]], scale: [0, 3, 5, 7, 10], beat: 0.7 } };
+var MPROG = { h: { root: 48, chords: [[0, 4, 7], [9, 0, 4], [5, 9, 0], [7, 11, 2]], scale: [0, 2, 4, 7, 9], beat: 0.85, oct: 12,
+                mel: [[[7, 2], [4, 1], [7, 1]], [[12, 3], [11, 1]], [[9, 2], [4, 2]], [[9, 2], [7, 2]], [[9, 2], [5, 1], [9, 1]], [[12, 2], [14, 2]], [[11, 3], [9, 1]], [[7, 4]]] },
+              o: { root: 45, chords: [[0, 3, 7], [8, 0, 3], [5, 8, 0], [7, 11, 2]], scale: [0, 3, 5, 7, 10], beat: 0.7, oct: 0,
+                mel: [[[0, 2], [7, 1.5], [5, 0.5]], [[3, 2], [0, 2]], [[8, 3], [7, 1]], [[3, 4]], [[5, 2], [8, 1], [12, 1]], [[10, 2], [8, 2]], [[7, 3], [11, 1]], [[7, 4]]] } };
 function mhz(m) { return 440 * Math.pow(2, (m - 69) / 12); }
+/* voz tarareando («mmm»): dos cantores algo desafinados, con vibrato y los filtros de una boca cerrada */
+function hum(t, m, d) {
+  var g = AC.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.085, t + Math.min(0.18, d * 0.3));
+  g.gain.setValueAtTime(0.085, t + d * 0.75); g.gain.linearRampToValueAtTime(0.0001, t + d + 0.12);
+  var lo = AC.createBiquadFilter(), hi = AC.createBiquadFilter(), hg = AC.createGain();
+  lo.type = 'lowpass'; lo.frequency.value = 520; lo.Q.value = 2; hi.type = 'bandpass'; hi.frequency.value = 1100; hi.Q.value = 6; hg.gain.value = 0.35;
+  lo.connect(g); hi.connect(hg); hg.connect(g); g.connect(BUS.mus);
+  [-7, 7].forEach(function (cents) {
+    var o = AC.createOscillator(), v = AC.createOscillator(), vg = AC.createGain(); o.type = 'sawtooth'; o.detune.value = cents;
+    o.frequency.setValueAtTime(mhz(m) * 0.97, t); o.frequency.exponentialRampToValueAtTime(mhz(m), t + 0.09);
+    v.frequency.value = 4.6 + cents / 20; vg.gain.setValueAtTime(0, t); vg.gain.linearRampToValueAtTime(mhz(m) * 0.011, t + Math.min(0.5, d));
+    v.connect(vg); vg.connect(o.frequency); o.connect(lo); o.connect(hi); o.start(t); v.start(t); o.stop(t + d + 0.15); v.stop(t + d + 0.15);
+  });
+}
 function musTick() {
   if (!AC || !BUS || !soundOn || VOL.mus <= 0.01 || AC.state !== 'running') { if (AC) MUS.next = Math.max(MUS.next, AC.currentTime); return; }
   var race = (G && pst() && pst().race) || 'h', P = MPROG[race] || MPROG.h, now = performance.now(), war = now - MUS.heat < 9000;
@@ -139,9 +156,11 @@ function musTick() {
       f.type = 'lowpass'; f.frequency.value = race === 'o' ? 700 : 1100; g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.05, t + 0.9); g.gain.linearRampToValueAtTime(0.0001, t + bl * 2 + 0.6);
       o.connect(f); f.connect(g); g.connect(BUS.mus); o.start(t); o.stop(t + bl * 2 + 0.7);
     });
-    for (i = 0; i < 8; i++) if (Math.random() < (war ? 0.7 : 0.45)) {
+    /* dos vueltas tarareadas y una de descanso, para que no canse */
+    if (Math.floor(MUS.bar / 8) % 3 !== 2) { var at = t; P.mel[MUS.bar % 8].forEach(function (n) { hum(at, P.root + P.oct + n[0], n[1] * bt); at += n[1] * bt; }); }
+    for (i = 0; i < 8; i++) if (Math.random() < (war ? 0.4 : 0.2)) {
       var sc = P.scale[Math.floor(Math.random() * P.scale.length)] + (Math.random() < 0.3 ? 12 : 0) + (ch[0]), tt = t + i * bt / 2;
-      tone(tt, mhz(P.root + 24 + sc), 0.5, 0.025, race === 'o' ? 'square' : 'sine', null, 'mus');
+      tone(tt, mhz(P.root + 24 + sc), 0.5, 0.018, 'sine', null, 'mus');
     }
     if (race === 'o' || war) for (i = 0; i < 4; i++) if (i % 2 === 0 || war) {
       var td = t + i * bt; tone(td, race === 'o' ? 80 : 110, 0.3, war ? 0.22 : 0.14, 'sine', 40, 'mus'); if (war) noise(td, 0.12, 0.05, 300, 120, 1, 'lowpass', 'mus');
@@ -424,7 +443,7 @@ function startGame(o) {
   if (G) G.stop();
   closeModal();
   var M = SIM.genMap(o.map); M.g0 = M.g.slice();
-  G = { mode: o.mode, map: o.map, slot: o.slot, M: M, V: newView(), sel: [], selSet: {}, tm: null, place: null, cardMode: '', groups: {}, lastMsg: 0, ended: false, paused: false,
+  G = { mode: o.mode, map: o.map, slot: o.slot, M: M, V: newView(), sel: [], selSet: {}, tm: null, place: null, cardMode: '', groups: {}, lastMsg: 0, ended: false, paused: false, speed: 1, spec: false,
     peers: o.peers || null, names: o.names || {}, host: o.host || null, cmdQ: [], cmdN: 0, ack: [0, 0, 0, 0, 0, 0, 0, 0], tick: 0, psTurn: 0, snapSq: 0, netFx: [], treesSentT: 0, idleIdx: 0, heroIdx: 0, teams: o.players.map(function (p, i) { return p ? (i < 4 ? 0 : 1) : -1; }),
     cfg: { map: o.map, players: o.players, seed: o.seed }, log: [], logSent: 0, logT: 0, ep: 1, hostGone: 0, tk: {}, absent: {}, skipH: {}, lastAk: [0, 0, 0, 0, 0, 0, 0, 0], pausedNet: false, migrating: false };
   if (o.mode !== 'client') {
@@ -438,7 +457,7 @@ function startGame(o) {
   G.miniBase = document.createElement('canvas'); G.miniBase.width = N; G.miniBase.height = N; drawMapBase(G.miniBase.getContext('2d'), M, null);
   screens.forEach(function (s) { $(s).hidden = true; }); $('hud').hidden = false;
   netUi(); netPresence(); $('netBan').hidden = true; $('tNet').textContent = o.mode === 'host' ? 'Online · anfitrión' : o.mode === 'client' ? 'Online' : '';
-  $('qBox').hidden = !isTouch;
+  $('qBox').hidden = !isTouch; $('bSpeed').hidden = o.mode !== 'local'; $('bSpeed').textContent = 'Velocidad ×1';
   G.acc = 0; G.lastT = performance.now();
   if (G.sim) { G.sim.step(); pullLocal(performance.now()); }
   startTicker();
@@ -470,9 +489,9 @@ function onTick() {
   if (G.migrating) return;
   if (G.mode === 'host' && now - (G.watchT || 0) > 1000) { G.watchT = now; netWatch(now); }
   if (G.paused) { if (G.mode === 'host' && NET.groom && now - (G.keepT || 0) > 1000) { G.keepT = now; NET.groom.emit('chat', { l: 3, ep: G.ep, pz: 1 }).catch(function () { }); } return; }
-  G.acc += Math.min(dt, 600);
-  var steps = 0;
-  while (G.acc >= 100 && steps < 6) { G.sim.step(); G.acc -= 100; steps++; G.tick++; if (G.mode === 'host') netHostTick(); }
+  G.acc += Math.min(dt, 600) * (G.speed || 1);
+  var steps = 0, maxSt = Math.max(6, Math.ceil(6 * (G.speed || 1)));
+  while (G.acc >= 100 && steps < maxSt) { G.sim.step(); G.acc -= 100; steps++; G.tick++; if (G.mode === 'host') netHostTick(); }
   if (steps) pullLocal(now);
 }
 function pullLocal(now) {
@@ -729,6 +748,7 @@ function netClientTick(now) {
 /* ---------- enviar órdenes ---------- */
 function send(c) {
   if (!G || G.ended) return;
+  if (G.spec) { toast('Estás observando: no puedes dar órdenes.'); return; }
   if (c.ids) { if (c.c === 'attack' || c.c === 'amove') vox('ataque'); else if (/^(move|gold|wood|build|patrol|repair|hold|cast|follow)$/.test(c.c)) vox('orden'); }
   if (G.mode === 'client') { G.cmdQ.push([++G.cmdN, c]); if (G.cmdQ.length > 40) G.cmdQ.shift(); G.lastCmdSend = 0; netClientTick(performance.now()); }
   else if (G.mode === 'host') hostCmd(G.slot, c);
@@ -815,7 +835,7 @@ function banner(t, okBtn) { $('bannerT').textContent = t; $('bannerOk').hidden =
 $('bannerX').onclick = function () { if (G) { cancelModes(); buildCard(true); } };
 $('bannerOk').onclick = function () { if (G && G.place && G.place.has) confirmPlace(); };
 function startTarget(tm) { G.tm = tm; G.place = null; banner(tm.label); }
-function feedback(x, z, col) { R3.ring(x, z, col, 0.9, 0.45); }
+function feedback(x, z, col) { R3.ring(x, z, col, 1.5, 0.5, true); R3.ring(x, z, col, 0.5, 0.5); }
 function issueAt(sx, sy, kind) {
   var gp = R3.screenToGround(sx, sy, W, H), t = pickAt(sx, sy), ids = myUnitSel();
   if (!gp) return;
@@ -946,6 +966,7 @@ var keys = {};
 window.addEventListener('keydown', function (e) {
   if (!G || $('hud').hidden || e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
   keys[e.key] = 1;
+  if (e.key === 'F3') { e.preventDefault(); toggleFps(); return; }
   if (e.key === 'Escape') { if (G.tm || G.place || G.cardMode) { cancelModes(); G.cardMode = ''; buildCard(true); } return; }
   if (/^[1-9]$/.test(e.key)) {
     if (e.ctrlKey || e.metaKey) { e.preventDefault(); G.groups[e.key] = G.sel.slice(); toast('Grupo ' + e.key + ' guardado.'); return; }
@@ -1205,13 +1226,49 @@ function soundModal() {
 $('bMenu').onclick = function () {
   ac(); if (!G) return;
   modal('<h2>Menú</h2>' + (G.mode === 'local' ? '' : '<p class="note">La partida online sigue en marcha mientras este menú está abierto.</p>') +
-    '<button class="btn main" id="mBack">Continuar</button><button class="btn" id="mSnd">' + (soundOn ? 'Silenciar sonido' : 'Activar sonido') + '</button><button class="btn" id="mHelp">Cómo jugar</button><button class="btn" id="mQuit">Abandonar la partida</button>',
-    { mBack: closeModal, mSnd: soundModal, mHelp: function () { modal(HELP, { mClose: closeModal }); },
+    '<button class="btn main" id="mBack">Continuar</button>' + (G.mode === 'local' ? '<button class="btn" id="mSw">Cambiar de jugador / observar</button>' : '') + '<button class="btn" id="mFps">' + (FPS.on ? 'Ocultar rendimiento (F3)' : 'Mostrar rendimiento (F3)') + '</button><button class="btn" id="mSnd">' + (soundOn ? 'Silenciar sonido' : 'Activar sonido') + '</button><button class="btn" id="mHelp">Cómo jugar</button><button class="btn" id="mQuit">Abandonar la partida</button>',
+    { mBack: closeModal, mSw: switchModal, mFps: function () { toggleFps(); closeModal(); }, mSnd: soundModal, mHelp: function () { modal(HELP, { mClose: closeModal }); },
       mQuit: function () { modal('<h2>¿Abandonar?</h2><p class="note">' + (G && G.mode === 'host' ? 'Eres el anfitrión: si quedan otros jugadores conectados, uno de ellos continuará la partida.' : 'Perderás el progreso de esta partida.') + '</p><button class="btn main" id="mYes">Sí, abandonar</button><button class="btn" id="mNo">Seguir jugando</button>', { mYes: leaveGame, mNo: closeModal }); } });
 };
+/* ---------- cambiar de jugador / observar (solo partidas locales) ---------- */
+function switchModal() {
+  var h = '<h2>Cambiar de jugador</h2><p class="note">Toma el control de otro lugar (el que dejas lo maneja la computadora) u observa la partida sin niebla.</p>', b = {};
+  G.cfg.players.forEach(function (p, i) {
+    if (!p) return; var pp = G.sim.pstate(i), id = 'mS' + i;
+    h += '<button class="btn' + (i === G.slot && !G.spec ? ' main' : '') + '" id="' + id + '">' + (p.name || ('Jugador ' + (i + 1))) + ' · Equipo ' + (G.teams[i] + 1) + ' · ' + (pp.race === 'o' ? 'Orcos' : 'Humanos') + (pp.df ? ' (derrotado)' : '') + '</button>';
+    b[id] = function () { switchTo(i); };
+  });
+  h += '<button class="btn' + (G.spec ? ' main' : '') + '" id="mObs">Observar todo (sin niebla)</button><button class="btn" id="mBk">Volver</button>';
+  b.mObs = function () { switchTo(-1); }; b.mBk = closeModal; modal(h, b);
+}
+function switchTo(s) {
+  var sim = G.sim; closeModal();
+  if (!G.spec) sim.setAI(G.slot, 'n');
+  if (s < 0) { G.spec = true; G.fog.on = false; toast('Modo observador.'); }
+  else { G.spec = false; G.fog.on = true; sim.setAI(s, null); G.slot = s; }
+  G.fog.vis.fill(0); G.fog.exp.fill(0); G.fog.t = -1e9; G.fog.init = 0; R3.setFog(null, null); G.fog.sig = '';
+  selClear(); cancelModes(); G.groups = {}; G.lastAlert = null; G.V.dirty = true;
+  if (s >= 0) { var st = G.M.starts[s]; R3.cam.tx = st.x; R3.cam.tz = st.z + 2; toast('Ahora controlas a ' + (G.cfg.players[s].name || 'Jugador ' + (s + 1)) + '.'); }
+  G.V.pst = sim.pstate(G.slot); afterPst(); buildCard(true); drawMapBase(G.miniBase.getContext('2d'), G.M, null);
+}
+/* ---------- medidor de rendimiento (F3) ---------- */
+var FPS = { on: false, n: 0, t: 0, fps: 0, min: 999 };
+function toggleFps() { FPS.on = !FPS.on; $('fpsBox').hidden = !FPS.on; FPS.n = 0; FPS.t = performance.now(); FPS.min = 999; }
+function fpsTick(now) {
+  if (!FPS.on) return; FPS.n++;
+  if (now - FPS.t >= 500) {
+    FPS.fps = Math.round(FPS.n * 1000 / (now - FPS.t)); FPS.min = Math.min(FPS.min, FPS.fps); FPS.n = 0; FPS.t = now;
+    var inf = R3.renderer && R3.renderer.info.render;
+    $('fpsBox').textContent = FPS.fps + ' FPS (mín ' + FPS.min + ')\nEntidades: ' + (G ? G.V.list.length : 0) + '\nLlamadas: ' + (inf ? inf.calls : '-') + '  Triáng.: ' + (inf ? Math.round(inf.triangles / 1000) + 'k' : '-') + (G && G.mode === 'local' ? '\nVelocidad ×' + G.speed : '');
+  }
+}
 $('bPause').onclick = function () {
   if (!G || G.mode === 'client') return; G.paused = !G.paused; $('bPause').textContent = G.paused ? 'Reanudar' : 'Pausa'; toast(G.paused ? 'Juego en pausa.' : 'Juego reanudado.');
   if (G.mode === 'host' && NET.groom) NET.groom.emit('chat', { l: 3, ep: G.ep, pz: G.paused ? 1 : 0 }).catch(function () { });
+};
+$('bSpeed').onclick = function () {
+  if (!G || G.mode !== 'local') return; var L = [0.5, 1, 2, 4], i = L.indexOf(G.speed); G.speed = L[(i + 1) % L.length];
+  $('bSpeed').textContent = 'Velocidad ×' + (G.speed === 0.5 ? '½' : G.speed); toast('Velocidad del juego ×' + G.speed + '.');
 };
 $('qHero').onclick = function () {
   if (!G) return; var hs = G.V.list.filter(function (e) { return e.hero && mine(e) && !e.hidden; }); if (!hs.length) { toast('Aún no tienes héroes. Construye un altar.'); return; }
@@ -1334,7 +1391,7 @@ function frame(now) {
   var p = pst(), bs = myBldSel(), rally = null;
   if (bs && p && p.b[bs.id] && p.b[bs.id].ra) rally = p.b[bs.id].ra;
   R3.frame(G.V, now, dt, { fog: G.fog.on && !(G.V.pst && G.V.pst.df), selSet: G.selSet, me: G.slot, ally: ally, ghost: G.place && G.place.has ? G.place : null, rally: rally });
-  drawOverlay(now); gameSounds(now);
+  drawOverlay(now); gameSounds(now); fpsTick(now);
   if (now - hudT > 200) {
     hudT = now; updateBan(now);
     if (p) { $('rGold').textContent = p.g; $('rWood').textContent = p.w; $('rFood').textContent = p.fu + '/' + p.fc; $('rFood').style.color = p.fu >= p.fc ? '#ff8060' : ''; var tt = p.t | 0; $('tTime').textContent = Math.floor(tt / 60) + ':' + ('0' + tt % 60).slice(-2); }

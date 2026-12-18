@@ -373,7 +373,7 @@ var particles = [], projs = [], zaps = [], dying = [];
 R3.burst = function (x, y, z, color, n, life, up, spread) {
   for (var i = 0; i < n; i++) particles.push({ x: x, y: y, z: z, vx: (Math.random() - .5) * (spread || 2), vy: (up || 1.5) * (0.4 + Math.random()), vz: (Math.random() - .5) * (spread || 2), t: 0, life: life * (0.6 + Math.random() * 0.6), c: color, s: 0.25 + Math.random() * 0.2 });
 };
-R3.ring = function (x, z, color, maxR, life) { particles.push({ ring: 1, x: x, y: 0.08, z: z, t: 0, life: life || 0.6, c: color, s: maxR || 2 }); };
+R3.ring = function (x, z, color, maxR, life, shrink) { particles.push({ ring: 1, sh: shrink ? 1 : 0, x: x, y: 0.08, z: z, t: 0, life: life || 0.6, c: color, s: maxR || 2 }); };
 R3.proj = function (x0, y0, z0, x1, y1, z1, kind, dur) { projs.push({ x0: x0, y0: y0, z0: z0, x1: x1, y1: y1, z1: z1, k: kind, t: 0, d: dur }); };
 R3.zap = function (x0, y0, z0, x1, y1, z1, color) { zaps.push({ a: [x0, y0, z0], b: [x1, y1, z1], t: 0, c: color }); };
 R3.die = function (ve) { dying.push({ k: ve.k, o: ve.o, x: ve.rx, z: ve.rz, y: ve.ry || 0, f: ve.rf, t: 0, air: !!U[ve.k].air, mnt: !!MOUNT[ve.k], dir: (ve.id * 7 + 3) % 3, sgn: ve.id % 2 ? 1 : -1, bld: U[ve.k].k === 'bld' || U[ve.k].k === 'mine', sz: U[ve.k].sz || 1 }); if (U[ve.k].k === 'bld') R3.burst(ve.rx, 0.8, ve.rz, 0x9a8a70, 18, 1.4, 2, 4); };
@@ -483,7 +483,7 @@ R3.frame = function (V, now, dt, ui) {
   for (i = particles.length - 1; i >= 0; i--) {
     var pa = particles[i]; pa.t += dt; if (pa.t >= pa.life) { particles.splice(i, 1); continue; }
     var fk = 1 - pa.t / pa.life;
-    if (pa.ring) { var rs = pa.s * (0.2 + 0.8 * (pa.t / pa.life)); dummy.position.set(pa.x, pa.y, pa.z); dummy.rotation.set(0, 0, 0); dummy.scale.set(rs, 1, rs); tmpC.set(pa.c).multiplyScalar(fk); var ri = push(FX.ring); FX.ring.mesh.setColorAt(ri, tmpC); continue; }
+    if (pa.ring) { var rs = pa.sh ? pa.s * (1 - 0.72 * (pa.t / pa.life)) : pa.s * (0.2 + 0.8 * (pa.t / pa.life)); dummy.position.set(pa.x, pa.y, pa.z); dummy.rotation.set(0, 0, 0); dummy.scale.set(rs, 1, rs); tmpC.set(pa.c).multiplyScalar(fk); var ri = push(FX.ring); FX.ring.mesh.setColorAt(ri, tmpC); continue; }
     pa.vy -= dt * 1.2; pa.x += pa.vx * dt; pa.y += pa.vy * dt; pa.z += pa.vz * dt; if (pa.y < 0.05) { pa.y = 0.05; pa.vy = 0; }
     dummy.position.set(pa.x, pa.y, pa.z); dummy.rotation.set(0, 0, 0); var ss = pa.s * (0.5 + 0.5 * fk); dummy.scale.set(ss, ss, ss);
     tmpC.set(pa.c).multiplyScalar(fk); var pi = push(FX.glow); FX.glow.mesh.setColorAt(pi, tmpC);
